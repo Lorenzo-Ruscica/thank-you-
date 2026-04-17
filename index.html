@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>THACK YOU! - The Game</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+    <!-- TensorFlow.js and BlazeFace -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/blazeface"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --text-color: #f8fafc;
+            --primary: #3b82f6;
+            --primary-hover: #2563eb;
+            --glass-bg: rgba(255, 255, 255, 0.05);
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-color);
+            background-image: 
+                radial-gradient(at 40% 20%, hsla(228,100%,74%,0.15) 0px, transparent 50%),
+                radial-gradient(at 80% 0%, hsla(189,100%,56%,0.15) 0px, transparent 50%),
+                radial-gradient(at 0% 50%, hsla(355,100%,93%,0.1) 0px, transparent 50%);
+            color: var(--text-color);
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+        }
+
+        .container {
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            padding: 40px;
+            text-align: center;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            max-width: 500px;
+            width: 90%;
+            transition: transform 0.3s ease;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            margin-top: 0;
+            margin-bottom: 10px;
+            background: linear-gradient(to right, #60a5fa, #a78bfa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        p {
+            font-size: 1.1rem;
+            color: #94a3b8;
+            margin-bottom: 30px;
+            line-height: 1.5;
+        }
+
+        .character-wrapper {
+            position: relative;
+            width: 250px;
+            height: 350px;
+            margin: 0 auto 30px;
+            background: var(--glass-bg);
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.2);
+        }
+
+        #person-img {
+            max-width: 90%;
+            max-height: 90%;
+            object-fit: contain;
+            transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 14px 28px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            font-family: inherit;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin: 0 auto;
+        }
+
+        .btn:hover {
+            background: var(--primary-hover);
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .status {
+            margin-top: 20px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            height: 20px;
+            color: #34d399;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .status.visible {
+            opacity: 1;
+        }
+
+        .status.listening {
+            color: #60a5fa;
+            animation: pulse 1.5s infinite;
+        }
+
+        .status.error {
+            color: #f87171;
+            animation: none;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.6; }
+            50% { opacity: 1; }
+            100% { opacity: 0.6; }
+        }
+
+        .pulse-ring {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border-radius: 20px;
+            border: 2px solid #60a5fa;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .listening-active .pulse-ring {
+            animation: ringPulse 2s infinite;
+        }
+
+        @keyframes ringPulse {
+            0% { transform: scale(0.95); opacity: 0.8; }
+            100% { transform: scale(1.05); opacity: 0; }
+        }
+
+        .thank-you-bubble {
+            position: absolute;
+            top: 20px;
+            font-size: 2.5rem;
+            font-weight: 800;
+            color: #fbbf24;
+            text-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            opacity: 0;
+            transform: translateY(20px) scale(0.8);
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .thank-you-bubble.show {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+
+        #video-element {
+            transform: scaleX(-1); /* Mirror mode */
+            object-fit: cover;
+            position: fixed;
+            bottom: 30px;
+            left: 30px;
+            width: 320px;
+            aspect-ratio: 16/9;
+            border-radius: 16px;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.6);
+            z-index: 100;
+            display: none;
+            background: #000;
+        }
+
+        /* SVG mic icon */
+        .mic-icon {
+            width: 20px;
+            height: 20px;
+            fill: currentColor;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Say "Thank You"</h1>
+        <p>Press the button to start the microphone. When you say the magic words, they will bow back!</p>
+        
+        <div class="character-wrapper" id="character-wrapper">
+            <div class="pulse-ring"></div>
+            <img id="person-img" src="standing.png" alt="Person standing">
+            <div id="thank-you-text" class="thank-you-bubble">THANK YOU!</div>
+        </div>
+
+        <button id="start-btn" class="btn">
+            <svg class="mic-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5-3c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
+            Start Listening
+        </button>
+
+        <button id="camera-btn" class="btn" style="margin-top: 15px; background: #8b5cf6;">
+            <svg class="mic-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>
+            Start Camera Mode
+        </button>
+        
+        <video id="video-element" autoplay playsinline></video>
+
+        <div id="status" class="status">Click a button to start...</div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const startBtn = document.getElementById('start-btn');
+            const statusDisplay = document.getElementById('status');
+            const personImg = document.getElementById('person-img');
+            const characterWrapper = document.getElementById('character-wrapper');
+            
+            const STANDING_IMG = 'standing.png';
+            const BOWING_IMG = 'bowing.png';
+            
+            let isBowing = false;
+            let recognition = null;
+            let isListening = false;
+            
+            // Check for SpeechRecognition API
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            
+            if (!SpeechRecognition) {
+                startBtn.disabled = true;
+                startBtn.textContent = 'API Not Supported';
+                statusDisplay.textContent = 'Sorry, your browser does not support Speech Recognition. Use Chrome or Edge.';
+                statusDisplay.className = 'status visible error';
+                return;
+            }
+
+            recognition = new SpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = true; // Use interim results for faster response
+            
+            // Setting lang to en-US for "thank you"
+            recognition.lang = 'en-US'; 
+
+            const updateStatus = (msg, state) => {
+                statusDisplay.textContent = msg;
+                statusDisplay.className = `status visible ${state}`;
+            };
+
+            const thankYouText = document.getElementById('thank-you-text');
+
+            const doBow = () => {
+                if (isBowing) return;
+                
+                isBowing = true;
+                personImg.src = BOWING_IMG;
+                personImg.style.transform = 'scale(0.95)';
+                thankYouText.classList.add('show');
+                
+                updateStatus('Bowing!', 'success');
+                
+                setTimeout(() => {
+                    personImg.src = STANDING_IMG;
+                    personImg.style.transform = 'scale(1)';
+                    thankYouText.classList.remove('show');
+                    isBowing = false;
+                    
+                    if (isListening) {
+                        updateStatus('Listening for "thank you"...', 'listening');
+                    } else {
+                        statusDisplay.classList.remove('visible');
+                    }
+                }, 1000);
+            };
+
+            recognition.onstart = () => {
+                // Only set listening active if the user clicked the start button.
+                startBtn.innerHTML = `
+                    <svg class="mic-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5-3c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
+                    Stop Listening
+                `;
+                startBtn.style.background = '#f43f5e';
+                updateStatus('Listening for "thank you"...', 'listening');
+                characterWrapper.classList.add('listening-active');
+            };
+
+            let lastBowedResultIndex = -1;
+
+            recognition.onresult = (event) => {
+                let currentTranscript = "";
+                let triggeredBowInThisResult = false;
+
+                for (let i = event.resultIndex; i < event.results.length; ++i) {
+                    const phrase = event.results[i][0].transcript.toLowerCase();
+                    currentTranscript += phrase;
+                    
+                    if (i > lastBowedResultIndex && (phrase.includes('thank you') || phrase.includes('thanks') || phrase.includes('dank you') || phrase.includes('thankyou') || phrase.includes('grazie'))) {
+                        doBow();
+                        lastBowedResultIndex = i;
+                        triggeredBowInThisResult = true;
+                    }
+                }
+                
+                if (!triggeredBowInThisResult && currentTranscript.trim() !== '') {
+                    updateStatus(`Heard: "${currentTranscript.trim()}"`, 'listening');
+                }
+            };
+
+            recognition.onerror = (event) => {
+                console.error('Speech recognition error', event.error);
+                if (event.error === 'not-allowed') {
+                    updateStatus('Microphone access denied. Please allow it in the browser.', 'error');
+                } else if (event.error === 'no-speech') {
+                   // Ignore no-speech, just keep listening if continuous
+                } else {
+                    updateStatus('Error occurred in recognition: ' + event.error, 'error');
+                }
+                
+                if (event.error !== 'no-speech') {
+                    stopListening();
+                }
+            };
+
+            recognition.onend = () => {
+                // If it ends automatically but should be listening, restart it
+                if (isListening) {
+                    try {
+                        recognition.start();
+                    } catch (e) {
+                        stopListening();
+                    }
+                }
+            };
+
+            const stopListening = () => {
+                isListening = false; // Mark specifically that the user wanted to stop
+                try { recognition.stop(); } catch(e) {}
+                startBtn.innerHTML = `
+                    <svg class="mic-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5-3c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
+                    Start Listening
+                `;
+                startBtn.style.background = ''; // Revert to primary
+                updateStatus('Stopped listening.', '');
+                setTimeout(() => {
+                    if (!isListening) statusDisplay.classList.remove('visible');
+                }, 2000);
+                characterWrapper.classList.remove('listening-active');
+            };
+
+            startBtn.addEventListener('click', () => {
+                if (isListening) {
+                    stopListening();
+                } else {
+                    isListening = true; // Set to true here so onend restart works
+                    try {
+                        recognition.start();
+                    } catch (e) {
+                         console.error(e);
+                    }
+                }
+            });
+            
+            // Allow testing via click on image as a fallback
+            personImg.addEventListener('click', () => {
+                doBow();
+            });
+
+            // --- CAMERA LOGIC ---
+            const cameraBtn = document.getElementById('camera-btn');
+            const videoElement = document.getElementById('video-element');
+
+            let cameraStream = null;
+            let faceModel = null;
+            let isCameraMode = false;
+            let baselineY = null;
+            let lastAiBowTrigger = 0;
+            let frameRequest = null;
+
+            const speakThankYou = () => {
+                const now = Date.now();
+                if (now - lastAiBowTrigger < 3000) return; // Debounce 3s
+                lastAiBowTrigger = now;
+                
+                const utterance = new SpeechSynthesisUtterance("thank you!");
+                utterance.lang = 'en-US';
+                utterance.pitch = 1.2;
+                window.speechSynthesis.speak(utterance);
+                
+                doBow(); 
+            };
+
+            const detectFace = async () => {
+                if (!isCameraMode || !faceModel) return;
+                
+                try {
+                    const predictions = await faceModel.estimateFaces(videoElement, false);
+                    
+                    if (predictions.length > 0) {
+                        const start = predictions[0].topLeft;
+                        const end = predictions[0].bottomRight;
+                        
+                        const height = end[1] - start[1];
+                        const faceY = start[1] + height / 2; // Center Y of face
+                        
+                        // Track the highest position (smallest Y) tightly
+                        if (baselineY === null || faceY < baselineY) {
+                            baselineY = faceY; 
+                            updateStatus('Baseline set! Try bowing down.', 'success');
+                        } else {
+                            // Slowly drift down if they naturally slouch slightly
+                            baselineY = baselineY * 0.99 + faceY * 0.01;
+                        }
+                        
+                        if (faceY > baselineY + (height * 0.35)) { 
+                            updateStatus('Bowing detected!', 'success');
+                            speakThankYou();
+                        }
+                    }
+                } catch(e) {}
+                
+                if (isCameraMode) {
+                    frameRequest = requestAnimationFrame(detectFace);
+                }
+            };
+
+            const initCamera = async () => {
+                try {
+                    if (!faceModel) {
+                        updateStatus('Loading AI face model, please wait...', 'listening');
+                        cameraBtn.disabled = true;
+                        faceModel = await blazeface.load();
+                        cameraBtn.disabled = false;
+                    }
+                    
+                    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+                    videoElement.srcObject = cameraStream;
+                    videoElement.style.display = 'block';
+                    
+                    videoElement.onloadedmetadata = () => {
+                        updateStatus('Camera Active. Look at the camera...', 'success');
+                        isCameraMode = true;
+                        cameraBtn.innerHTML = `
+                            <svg class="mic-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>
+                            Stop Camera
+                        `;
+                        cameraBtn.style.background = '#f43f5e';
+                        baselineY = null;
+                        detectFace();
+                    };
+                } catch(e) {
+                    cameraBtn.disabled = false;
+                    updateStatus('Camera access denied or failed.', 'error');
+                }
+            };
+
+            const stopCamera = () => {
+                isCameraMode = false;
+                if (cameraStream) {
+                    cameraStream.getTracks().forEach(t => t.stop());
+                }
+                if (frameRequest) cancelAnimationFrame(frameRequest);
+                
+                videoElement.style.display = 'none';
+                cameraBtn.innerHTML = `
+                    <svg class="mic-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>
+                    Start Camera Mode
+                `;
+                cameraBtn.style.background = '#8b5cf6';
+                baselineY = null;
+                updateStatus('Camera stopped.', '');
+            };
+
+            cameraBtn.addEventListener('click', () => {
+                if (isCameraMode) {
+                    stopCamera();
+                } else {
+                    initCamera();
+                }
+            });
+        });
+    </script>
+</body>
+</html>
